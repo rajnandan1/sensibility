@@ -267,7 +267,7 @@ How it works:
 3. The script gives Claude only the chunks at 2.5 or higher, halfway between levels 2 and 3. Claude never reads the rest of the file, so a long page costs little of Claude's context.
 4. Claude merges chunks that make the same point, drops any that miss the goal, and writes the file.
 
-On Paul Graham's [How to Do Great Work](https://paulgraham.com/greatwork.html), the script ran five times and kept 42 to 44 of the essay's 232 chunks each time, in about 3 seconds per run. In two of those runs Claude went on to write the file, and both files had 17 points. A chunk close to the 2.5 cut can land on either side in a repeat run, so two runs on the same file keep slightly different sets.
+On Paul Graham's [How to Do Great Work](https://paulgraham.com/greatwork.html), with the example goal above, the script ran ten times and kept 80 to 87 of the essay's 232 chunks each time. The wording of the goal matters: a vaguer version of the same goal kept 55 to 58. A chunk close to the 2.5 cut can land on either side in a repeat run, so two runs on the same file keep slightly different sets.
 
 `takeaways` sends the file's text to TypeSafe, so it needs your TypeSafe key, and it reads only files inside the folder where you started Claude Code. For a file outside that folder, it stops with an error. It does not fetch links. If you give a link, Claude asks you to save the page first.
 

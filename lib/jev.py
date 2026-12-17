@@ -6,7 +6,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-MODEL = os.environ.get("TYPESAFE_DEFAULT_MODEL") or "jev-1.14.0"
+MODEL = os.environ.get("TYPESAFE_DEFAULT_MODEL") or "jev-1.16.0"
 BASE_URL = os.environ.get("TYPESAFE_BASE_URL") or "https://api.typesafe.ai"
 STATE_BUDGET = 32000
 TOTAL_BUDGET = 64000

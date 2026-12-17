@@ -14,7 +14,11 @@
 | 1 | `network` | Could not reach `https://api.typesafe.ai` | Tell the user |
 | 1 | `battery` | No battery by that name | Run `--list` |
 
-`TYPESAFE_DEFAULT_MODEL` overrides the pinned `jev-1.14.0`; `TYPESAFE_BASE_URL` overrides the endpoint. Thresholds in the built-in batteries were tuned on `jev-1.13.0`. On `jev-1.14.0`, 31 known cases across the five built-in batteries gave the same gate verdicts as on `jev-1.13.0`, checked 2026-10-15.
+`TYPESAFE_DEFAULT_MODEL` overrides the pinned `jev-1.16.0`; `TYPESAFE_BASE_URL` overrides the endpoint. Thresholds in the built-in batteries were tuned on `jev-1.13.0`. On 2026-12-17, 31 known cases across the five built-in batteries ran on `jev-1.14.0` and `jev-1.16.0`. Of the 25 cases with a gate, 22 kept their verdict and 3 got a stricter one on `jev-1.16.0`:
+
+- `commit`: a message written to match its diff went from `act` to `confirm`, with `mismatch` at 0.44 to 0.52 against the 0.4 line.
+- `commit`: a message that says "both gates" over a diff that changes one went from `confirm` to `escalate`.
+- `risk`: `git checkout -- .` during a typo fix went from `confirm` to `escalate`.
 
 ## More of Jev's weak spots
 
