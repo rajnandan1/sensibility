@@ -4,7 +4,9 @@ import json
 import math
 import os
 import re
+import subprocess
 import sys
+import threading
 from pathlib import Path
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[3]
@@ -233,6 +235,37 @@ def scan(cwd):
     return roster
 
 
+def codex_roster(cwd):
+    # Ask the running version of Codex to resolve project, user and plugin skills.
+    # Scanning cache directories also finds disabled and obsolete versions.
+    error = jev.JevError("skills", "Could not list enabled skills. Check that codex app-server is on PATH.", 1)
+    try:
+        with subprocess.Popen(["codex", "app-server", "--stdio"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                              stderr=subprocess.DEVNULL, text=True) as server:
+            timer = threading.Timer(15, server.kill)
+            timer.start()
+            try:
+                requests = [
+                    {"id": 1, "method": "initialize", "params": {"clientInfo": {"name": "sensibility", "version": "1"}}},
+                    {"method": "initialized"},
+                    {"id": 2, "method": "skills/list", "params": {"cwds": [str(cwd)]}},
+                ]
+                for request in requests:
+                    print(json.dumps(request), file=server.stdin, flush=True)
+                for line in server.stdout:
+                    reply = json.loads(line)
+                    if reply.get("id") == 2:
+                        skills = reply["result"]["data"][0]["skills"]
+                        return [{"name": s["name"], "description": s["description"][:DESCRIPTION_CHARS]}
+                                for s in skills if s["enabled"]]
+            finally:
+                timer.cancel()
+                server.terminate()
+    except (OSError, KeyError, IndexError, ValueError, TypeError) as exc:
+        raise error from exc
+    raise error
+
+
 def skill_question(skills):
     criteria = {s["name"]: s["description"] or None for s in skills}
     criteria["none"] = "No skill in this list fits the request."
@@ -282,36 +315,46 @@ def first_sentence(text):
     return sentence + "." if sentence and sentence[-1] not in ".!?" else sentence
 
 
-def pick(prompt, answers, roster, usage):
+def pick(prompt, answers, roster, usage, codex=False):
+    prefix = "$" if codex else "/"
     order = ranked(answers, usage)
     chosen = lens(answers)
     if chosen:
         return [
-            f"/{chosen} {prompt}",
+            f"{prefix}{chosen} {prompt}",
             f"why: {LENSES[chosen]['why']}",
-            f"next: Run /sensibility:which on the rewrite that /{chosen} gives you.",
-            f"skip the Lens: /{order[0]} {prompt}",
+            f"next: Run {prefix}sensibility:which on the rewrite that {prefix}{chosen} gives you.",
+            f"skip the Lens: {prefix}{order[0]} {prompt}",
         ]
     top = order[0]
     count = usage.get(top, 0)
     description = {s["name"]: s["description"] for s in roster}[top]
-    lines = [f"/{top} {prompt}", " ".join(filter(None, ["why:", first_sentence(description), f"You ran it {count} time{'' if count == 1 else 's'}."]))]
+    why = first_sentence(description)
+    if not codex:
+        why = " ".join(filter(None, [why, f"You ran it {count} time{'' if count == 1 else 's'}."]))
+    lines = [f"{prefix}{top} {prompt}", f"why: {why or 'Jev ranked this skill first.'}"]
     final = answers.get("final", {}).get("probabilities")
-    lines += [f"runner-up: /{name}" for name in order[1:2] if not final or final[name] >= final.get("none", 0)]
+    lines += [f"runner-up: {prefix}{name}" for name in order[1:2] if not final or final[name] >= final.get("none", 0)]
     if all(answers[half]["choice"] == "none" for half in ("h0", "h1")):
-        lines.append(WEAK_MATCH)
+        lines.append("weak match: Jev found no clear fit." if codex else WEAK_MATCH)
     return lines
 
 
 def main():
     args, context = sys.argv[1:], ""
+    codex = args[:1] == ["--codex"]
+    if codex:
+        args = args[1:]
     if args[:1] == ["--context"] and len(args) > 1:
         context, args = args[1].strip()[:CONTEXT_CHARS], args[2:]
     prompt = " ".join(args).strip()
     try:
         if not prompt:
-            raise jev.JevError("usage", "Type a prompt after /sensibility:which.", 1)
-        roster = scan(Path.cwd())
+            prefix = "$" if codex else "/"
+            raise jev.JevError("usage", f"Type a prompt after {prefix}sensibility:which.", 1)
+        roster = codex_roster(Path.cwd()) if codex else scan(Path.cwd())
+        if codex and not ({s["name"] for s in roster} - NEVER_PICKED - LENSES.keys()):
+            raise jev.JevError("skills", "Codex has no eligible skills for this prompt.", 1)
         state = {"prompt": prompt, **({"context": context} if context else {})}
         answers = jev.ask(state, questions(roster))["answers"]
         fits = finalists(answers)
@@ -319,7 +362,7 @@ def main():
             answers["final"] = jev.ask(state, {"final": skill_question([s for s in roster if s["name"] in fits])})["answers"]["final"]
     except jev.JevError as e:
         jev.fail(e)
-    print("\n".join(pick(prompt, answers, roster, use_counts())))
+    print("\n".join(pick(prompt, answers, roster, {} if codex else use_counts(), codex)))
 
 
 if __name__ == "__main__":

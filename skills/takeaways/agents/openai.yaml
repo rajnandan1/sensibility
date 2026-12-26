@@ -1,0 +1,7 @@
+interface:
+  display_name: "Sensibility Takeaways"
+  short_description: "Find passages in a local file that match your goal"
+  default_prompt: "Use $sensibility:takeaways for this request."
+
+policy:
+  allow_implicit_invocation: false

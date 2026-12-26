@@ -15,17 +15,20 @@ NUDGES = {
 def main(event):
     if not hook.enabled("STOP_GATE", "false") or event.get("stop_hook_active"):
         return
-    state = {"prompt": hook.last_prompt(event.get("transcript_path", "")), "reply": event.get("last_assistant_message", "")}
+    state = {"prompt": hook.last_prompt(event), "reply": event.get("last_assistant_message", "")}
+    if hook.CODEX and not (state["prompt"] and state["reply"]):
+        return
     judged, warning = hook.judge("finish", state, event)
     hook.emit(warning)
     if not judged or judged[0] != "escalate":
         return
     fired = [NUDGES[q] for q, a in judged[2].items() if a.get("noul", 0) >= 0.8]
-    hook.emit({"hookSpecificOutput": {
-        "hookEventName": "Stop",
-        "additionalContext": "Sensibility finish gate: " + "; ".join(fired)
-        + ". If that is right, do the work now instead of ending the turn. If the user genuinely has to decide, end the turn as is.",
-    }})
+    reason = ("Sensibility finish gate: " + "; ".join(fired)
+              + ". If that is right, do the work now instead of ending the turn. If the user genuinely has to decide, end the turn as is.")
+    if hook.CODEX:
+        hook.emit({"decision": "block", "reason": reason})
+    else:
+        hook.emit({"hookSpecificOutput": {"hookEventName": "Stop", "additionalContext": reason}})
 
 
 hook.run(main)

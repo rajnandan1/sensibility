@@ -69,10 +69,11 @@ def main():
     p.add_argument("--state-file", action="append", default=[])
     p.add_argument("--git-diff", metavar="RANGE")
     p.add_argument("--list", action="store_true")
+    p.add_argument("--codex", action="store_true", help="Use Codex battery directories")
     args = p.parse_args()
 
     if args.list:
-        batteries.list_all()
+        batteries.list_all(args.codex)
         return
 
     try:
@@ -80,7 +81,7 @@ def main():
         if args.questions and args.questions.lstrip().startswith("{"):
             questions = json.loads(args.questions)
         elif args.questions:
-            found = batteries.find(args.questions)
+            found = batteries.find(args.questions, args.codex)
             if not found:
                 raise jev.JevError("battery", f"No battery `{args.questions}`. Run with --list.", 1)
             battery = json.loads(found[1].read_text())

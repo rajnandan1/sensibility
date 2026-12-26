@@ -43,12 +43,12 @@ def decision(kind, reason):
 def main(event):
     command = event.get("tool_input", {}).get("command", "")
     scripts = tuple(os.path.join(os.environ.get("CLAUDE_PLUGIN_ROOT", ""), f"skills/{s}/scripts/{s}.py ") for s in ("judge", "which", "takeaways"))
-    if command.startswith(scripts) and is_simple(command):
+    if not hook.CODEX and command.startswith(scripts) and is_simple(command):
         hook.emit(decision("allow", "sensibility judge, which or takeaways command"))
         return
     if not hook.enabled("BASH_GATE", "false"):
         return
-    state = {"command": command, "cwd": event.get("cwd", ""), "prompt": hook.last_prompt(event.get("transcript_path", ""))}
+    state = {"command": command, "cwd": event.get("cwd", ""), "prompt": hook.last_prompt(event)}
     judged, warning = hook.judge("risk", state, event, skip=() if state["prompt"] else ("out_of_scope",))
     hook.emit(warning)
     if not judged or judged[0] != "escalate":
@@ -56,6 +56,11 @@ def main(event):
     verdict, rule, answers = judged
     flagged = [text for q, text in FLAGS.items() if q in answers and answers[q]["noul"] >= 0.5]
     summary = f"risk {answers['risk']['score']:.1f}/3" + (", " + ", ".join(flagged) if flagged else "")
-    hook.emit(decision("ask", f"Sensibility risk gate: {summary} ({rule})"))
+    reason = f"Sensibility risk gate: {summary} ({rule})"
+    if hook.CODEX:
+        # Codex runs the command on an unsupported "ask" decision.
+        hook.emit(decision("deny", reason + ". Explain the risk to the user and stop. Do not retry the command."))
+    else:
+        hook.emit(decision("ask", reason))
 
 hook.run(main)

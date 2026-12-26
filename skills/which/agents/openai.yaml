@@ -1,0 +1,7 @@
+interface:
+  display_name: "Sensibility Which"
+  short_description: "Choose an enabled Codex skill for your prompt"
+  default_prompt: "Use $sensibility:which for this request."
+
+policy:
+  allow_implicit_invocation: false

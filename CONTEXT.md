@@ -1,6 +1,6 @@
 # Sensibility
 
-A Claude Code plugin that lets Claude ask TypeSafe's Jev model for typed judgments during its own work. These are the words the plugin, its tickets, and its docs use.
+A plugin for Claude Code and Codex that asks TypeSafe's Jev model for typed judgments. These are the words the plugin, its tickets, and its docs use.
 
 ## Language
 
@@ -53,11 +53,11 @@ The threshold policy, declared alongside a battery, that turns a judgment's answ
 _Avoid_: threshold (that is one number inside a gate), filter, guard, policy
 
 **Finish gate**:
-The gate that judges whether Claude's reply at the end of a turn stops short of what the user asked, and nudges it to carry on.
+The gate that checks whether the final reply leaves work unfinished and asks the agent to continue.
 _Avoid_: stop hook, completion check, stopping-short detector
 
 **Risk gate**:
-The gate that judges how irreversible and far-reaching a shell command is before it runs, and escalates risky ones to the user.
+The gate that assesses a shell command before it runs. On escalation, Claude Code asks the user and Codex blocks the command.
 _Avoid_: safety hook, bash guard, risk score
 
 **Taste**:
@@ -81,7 +81,7 @@ The Markdown file that `takeaways` writes next to the Source: numbered points, e
 _Avoid_: summary, extract, notes
 
 **Roster**:
-Every skill installed in Claude Code on this machine that the user can type as a slash command, visible to Claude or hidden from it.
+In Claude Code, every skill the user can type as a slash command, visible to Claude or hidden from it. In Codex, the enabled skills that Codex lists for the current directory.
 _Avoid_: skill list, catalog, index
 
 **Lens**:

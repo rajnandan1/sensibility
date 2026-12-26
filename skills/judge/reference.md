@@ -43,7 +43,14 @@ Identical calls wander by about ±0.04. Do not act on a difference smaller than 
 
 ## Writing a battery
 
-A battery is `<name>.json` in `.claude/sensibility/batteries/` (this repo), `~/.claude/sensibility/batteries/` (every project), or the plugin's `batteries/`, searched in that order. A file named after a built-in replaces it at that layer. `finish` and `risk` load only from the user folder or the plugin.
+A battery is a file named `<name>.json`. The script searches the project, then the user folder, then the plugin's `batteries/` folder.
+
+| Client | Project | User |
+| --- | --- | --- |
+| Codex (`--codex`) | `.codex/sensibility/batteries/` | `$CODEX_HOME/sensibility/batteries/` (default `~/.codex/sensibility/batteries/`) |
+| Claude Code | `.claude/sensibility/batteries/` | `~/.claude/sensibility/batteries/` |
+
+A file named after a built-in replaces it at that layer. `finish` and `risk` load only from the user folder or the plugin.
 
 ```json
 {
