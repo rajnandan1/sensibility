@@ -24,11 +24,13 @@ class Jev(BaseHTTPRequestHandler):
             if question["type"] == "score":
                 answers[name] = {"score": 3}
             elif question["type"] == "choice":
-                keys = question["criteria"]
-                choice = "good" if "good" in keys else "none"
-                answers[name] = {"choice": choice, "probabilities": {k: int(k == choice) for k in keys}}
+                weights = {k: self.server.weights.get(desc, 0) for k, desc in question["criteria"].items()}
+                weights["none"] = 1
+                total = sum(weights.values())
+                answers[name] = {"choice": max(weights, key=weights.get),
+                                 "probabilities": {k: w / total for k, w in weights.items()}}
             else:
-                answers[name] = {"noul": int(name in ("deletes", "plan_only"))}
+                answers[name] = {"noul": int(name in ("deletes", "plan_only", "deeper"))}
         self.send_response(200)
         self.end_headers()
         self.wfile.write(json.dumps({"answers": answers, "model": data["model"]}).encode())
@@ -44,6 +46,7 @@ class Codex(unittest.TestCase):
 
     def setUp(self):
         self.server.requests = []
+        self.server.weights = {}
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.home = Path(temp.name)
@@ -112,23 +115,74 @@ class Codex(unittest.TestCase):
         result = self.run_script("skills/takeaways/scripts/takeaways.py", "example.md", "goal")
         self.assertIn("kept: 1 of 1", result)
 
-    def test_which_uses_enabled_codex_skills_without_claude_counts(self):
+    def codex_skills(self, skills):
         exe = self.home / "codex"
         exe.write_text("""#!/usr/bin/env python3
-import json, sys
+import json, os, sys
 for line in sys.stdin:
     req = json.loads(line)
     if req["method"] == "skills/list":
-        skills = [dict(name=k, enabled=k!="hidden", description="A skill.") for k in
-                  ("good", "hidden", "app:other", "sensibility:which")]
+        skills = json.loads(os.environ["TEST_SKILLS"])
         print(json.dumps({"id": req["id"], "result": {"data": [{"skills": skills}]}}), flush=True)
 """)
         exe.chmod(0o700)
+        self.env["TEST_SKILLS"] = json.dumps(skills)
         self.env["PATH"] = str(self.home) + os.pathsep + self.env["PATH"]
+
+    def test_which_uses_enabled_codex_skills_without_claude_counts(self):
+        self.codex_skills([
+            dict(name="good", enabled=True, description="A skill."),
+            dict(name="good", enabled=False, description="Disabled copy."),
+            dict(name="hidden", enabled=False, description="Hidden."),
+            dict(name="app:other", enabled=True, description="Other."),
+            dict(name="sensibility:which", enabled=True, description="Pick."),
+        ])
+        self.server.weights = {"A skill.": 2}
         result = self.run_script("skills/which/scripts/which.py", "--codex", "do this")
         self.assertEqual(result.splitlines(), ["$good do this", "why: A skill."])
         choices = self.server.requests[0]["questions"].values()
         self.assertEqual({k for q in choices for k in q["criteria"]}, {"good", "app:other", "none"})
+
+    def test_which_distinguishes_same_name_skills_in_both_rounds(self):
+        self.codex_skills([
+            dict(name="review", enabled=True, description="Review code.", path="/project/review/SKILL.md"),
+            dict(name="review", enabled=True, description="Review prose.", path="/user/review/SKILL.md"),
+        ])
+        self.server.weights = {"Review code.": 4, "Review prose.": 2}
+        result = self.run_script("skills/which/scripts/which.py", "--codex", "check this")
+        self.assertEqual(result.splitlines(), [
+            "[$review](/project/review/SKILL.md) check this",
+            "why: Review code.",
+            "runner-up: [$review](/user/review/SKILL.md)",
+        ])
+        self.assertNotIn("SKILL.md", json.dumps(self.server.requests))
+        self.assertEqual(len(self.server.requests), 2)
+        self.server.weights = {"Review prose.": 2}
+        result = self.run_script("skills/which/scripts/which.py", "--codex", "check this")
+        self.assertEqual(result.splitlines(), ["[$review](/user/review/SKILL.md) check this", "why: Review prose."])
+        self.assertEqual(len(self.server.requests), 3)
+
+    def test_which_preserves_the_selected_path_when_skipping_a_lens(self):
+        self.codex_skills([
+            dict(name="deeper", enabled=True, description="Rewrite."),
+            dict(name="review", enabled=True, description="Review code.", path="/work (copy)/review/SKILL.md"),
+            dict(name="review", enabled=True, description="Review prose.", path="/user/review/SKILL.md"),
+        ])
+        self.server.weights = {"Review code.": 2}
+        result = self.run_script("skills/which/scripts/which.py", "--codex", "check this")
+        self.assertEqual(result.splitlines()[-1], 'skip the Lens: Use the skill at "/work (copy)/review/SKILL.md". check this')
+
+    def test_which_keeps_reserved_names_out_of_task_choices(self):
+        self.codex_skills([
+            dict(name="none", enabled=True, description="A real skill."),
+            *[dict(name=name, enabled=True, description="Excluded.", path=f"/{scope}/{name}/SKILL.md")
+              for name in ("deeper", "sensibility:which") for scope in ("project", "user")],
+        ])
+        self.server.weights = {"A real skill.": 2}
+        result = self.run_script("skills/which/scripts/which.py", "--codex", "do this")
+        self.assertEqual(result.splitlines(), ["$none do this", "why: A real skill."])
+        self.assertNotIn("Excluded.", json.dumps(self.server.requests))
+        self.assertNotIn("deeper", self.server.requests[0]["questions"])
 
 
 if __name__ == "__main__":

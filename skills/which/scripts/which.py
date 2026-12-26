@@ -7,6 +7,7 @@ import re
 import subprocess
 import sys
 import threading
+from collections import Counter
 from pathlib import Path
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[3]
@@ -235,6 +236,28 @@ def scan(cwd):
     return roster
 
 
+def codex_entries(skills):
+    enabled = [s for s in skills if s["enabled"] and s["name"] not in NEVER_PICKED]
+    counts = Counter(s["name"] for s in enabled)
+    roster = []
+    for i, skill in enumerate(enabled, 1):
+        name = skill["name"]
+        # A Lens has one fixed question per name, so it cannot distinguish two files.
+        if counts[name] > 1 and name in LENSES:
+            continue
+        label, mention = name, "$" + name
+        if counts[name] > 1 or name == "none":
+            # Jev needs a distinct option in both rounds. Only the local Pick needs the path.
+            while label in counts:
+                label += f" [{i}]"
+        if counts[name] > 1:
+            path = skill["path"]
+            # Codex ends a skill link at the first closing parenthesis.
+            mention = f"Use the skill at {json.dumps(path, ensure_ascii=False)}." if ")" in path else f"[{mention}]({path})"
+        roster.append({"name": label, "mention": mention, "description": skill["description"][:DESCRIPTION_CHARS]})
+    return roster
+
+
 def codex_roster(cwd):
     # Ask the running version of Codex to resolve project, user and plugin skills.
     # Scanning cache directories also finds disabled and obsolete versions.
@@ -255,9 +278,7 @@ def codex_roster(cwd):
                 for line in server.stdout:
                     reply = json.loads(line)
                     if reply.get("id") == 2:
-                        skills = reply["result"]["data"][0]["skills"]
-                        return [{"name": s["name"], "description": s["description"][:DESCRIPTION_CHARS]}
-                                for s in skills if s["enabled"]]
+                        return codex_entries(reply["result"]["data"][0]["skills"])
             finally:
                 timer.cancel()
                 server.terminate()
@@ -317,6 +338,11 @@ def first_sentence(text):
 
 def pick(prompt, answers, roster, usage, codex=False):
     prefix = "$" if codex else "/"
+    skills = {s["name"]: s for s in roster}
+
+    def mention(name):
+        return skills[name].get("mention", prefix + name)
+
     order = ranked(answers, usage)
     chosen = lens(answers)
     if chosen:
@@ -324,17 +350,16 @@ def pick(prompt, answers, roster, usage, codex=False):
             f"{prefix}{chosen} {prompt}",
             f"why: {LENSES[chosen]['why']}",
             f"next: Run {prefix}sensibility:which on the rewrite that {prefix}{chosen} gives you.",
-            f"skip the Lens: {prefix}{order[0]} {prompt}",
+            f"skip the Lens: {mention(order[0])} {prompt}",
         ]
     top = order[0]
     count = usage.get(top, 0)
-    description = {s["name"]: s["description"] for s in roster}[top]
-    why = first_sentence(description)
+    why = first_sentence(skills[top]["description"])
     if not codex:
         why = " ".join(filter(None, [why, f"You ran it {count} time{'' if count == 1 else 's'}."]))
-    lines = [f"{prefix}{top} {prompt}", f"why: {why or 'Jev ranked this skill first.'}"]
+    lines = [f"{mention(top)} {prompt}", f"why: {why or 'Jev ranked this skill first.'}"]
     final = answers.get("final", {}).get("probabilities")
-    lines += [f"runner-up: {prefix}{name}" for name in order[1:2] if not final or final[name] >= final.get("none", 0)]
+    lines += [f"runner-up: {mention(name)}" for name in order[1:2] if not final or final[name] >= final.get("none", 0)]
     if all(answers[half]["choice"] == "none" for half in ("h0", "h1")):
         lines.append("weak match: Jev found no clear fit." if codex else WEAK_MATCH)
     return lines
