@@ -1,0 +1,12 @@
+{
+  "name": "sensibility",
+  "interface": { "displayName": "Sensibility" },
+  "plugins": [
+    {
+      "name": "sensibility",
+      "source": { "source": "local", "path": "./" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Productivity"
+    }
+  ]
+}

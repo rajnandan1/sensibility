@@ -1,4 +1,5 @@
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -6,18 +7,21 @@ from pathlib import Path
 PLUGIN_ROOT = Path(__file__).resolve().parents[1]
 HOOK_ONLY = {"finish", "risk"}
 CONDITION = re.compile(r"^(\w+)\.(noul|score|confidence|choice|p\.\S+) (>=|>|<=|<|==) (\S+)$")
+CODEX_HOME = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
 
 
-def layers():
+def layers(codex=False):
+    folder = ".codex" if codex else ".claude"
+    home = CODEX_HOME if codex else Path.home() / folder
     return [
-        ("project", Path.cwd() / ".claude/sensibility/batteries"),
-        ("user", Path.home() / ".claude/sensibility/batteries"),
+        ("project", Path.cwd() / folder / "sensibility/batteries"),
+        ("user", home / "sensibility/batteries"),
         ("plugin", PLUGIN_ROOT / "batteries"),
     ]
 
 
-def find(name):
-    for layer, directory in layers():
+def find(name, codex=False):
+    for layer, directory in layers(codex):
         path = directory / f"{name}.json"
         if path.is_file() and not (layer == "project" and name in HOOK_ONLY):
             return layer, path
@@ -35,9 +39,9 @@ def validate(battery):
                 raise ValueError(f"bad condition `{cond}`")
 
 
-def list_all():
+def list_all(codex=False):
     seen = {}
-    for layer, directory in layers():
+    for layer, directory in layers(codex):
         for path in sorted(directory.glob("*.json")) if directory.is_dir() else []:
             name = path.stem
             if layer == "project" and name in HOOK_ONLY:

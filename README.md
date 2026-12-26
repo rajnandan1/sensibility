@@ -1,14 +1,59 @@
 # Sensibility
 
-Sensibility gives Claude Code a second opinion it can ask for in half a second.
+Sensibility gives Claude Code and [Codex](#codex) a second opinion from TypeSafe's Jev.
 
-Claude makes lots of small calls while it works: does this diff match the ticket, is this commit message honest, is this shell command safe to run, did I actually finish what was asked. Sensibility lets Claude hand those calls to [Jev](https://docs.typesafe.ai), a model from TypeSafe that only answers questions. Jev doesn't write code or text. You give it some text and a few questions, and it returns a probability for each answer in about 0.5 s, for about $0.00005.
+You can ask [Jev](https://docs.typesafe.ai) whether a diff matches a ticket, which option fits a goal or how clear a description is. It returns probabilities, choices or scores. A skill gives your agent instructions for a task. Sensibility includes three skills. They ask Jev for a judgment, pick a skill for a prompt or find relevant passages in a file.
 
-Sensibility also helps you pick a skill. Type `/sensibility:which <prompt>` and it prints the skill to put in front of your prompt. See [Pick a skill for your prompt](#pick-a-skill-for-your-prompt).
+## Codex
 
-Sensibility also pulls the parts of a long file that matter for your goal into a short Markdown file. See [Pull takeaways from a file](#pull-takeaways-from-a-file).
+Use Python 3.9 or later. Make sure the `codex` command is on your path. Use a checkout of [Sensibility](https://github.com/rajnandan1/sensibility) with Codex support. Run these commands at its root, where `plugin.json` sits alongside the `.agents` folder.
 
-## Quick start
+```sh
+codex plugin marketplace add "$PWD"
+codex plugin add sensibility@sensibility
+```
+
+Keep the checkout in place. Codex uses it as the source for this local marketplace. Start a new Codex session and try `$sensibility:judge list the available batteries`. A battery is a saved set of questions. This command lists them locally without a key.
+
+For judgments, [get a TypeSafe key](https://console.typesafe.ai/keys) and set `TYPESAFE_API_KEY` in the environment that starts Codex. Restart Codex after you change it. Keep the key out of the repository. Codex loads these skills only when you request them explicitly with `$`.
+
+CAUTION: These examples send data to TypeSafe and can incur charges.
+
+| Request | What goes to TypeSafe |
+| --- | --- |
+| `$sensibility:judge check my diff against TICKET.md` | The selected diff, ticket text and questions |
+| `$sensibility:which review this pull request` | Your prompt, eligible skill names and descriptions, and any supplied ticket context |
+| `$sensibility:takeaways find setup steps in notes.md` | The goal and file text |
+
+`which` asks Codex for enabled skills in the current directory and returns a command you can paste. Jev ranks the candidates by their fit for the prompt.
+
+Save project batteries in `.codex/sensibility/batteries/` and personal ones in `~/.codex/sensibility/batteries/`. If you set `CODEX_HOME`, replace `~/.codex` in all paths here, including settings and logs.
+
+### Optional Codex gates
+
+A gate uses answers from a battery to decide when to intervene. Gates use only personal or bundled batteries. Both gates start off. Hooks are programs that Codex runs automatically. They read the gate settings on each event.
+
+CAUTION: Each enabled gate sends the current prompt, when available, and the content below to TypeSafe. Each judgment can incur a charge.
+
+1. Review the two Sensibility hooks in **Settings > Hooks** or with `/hooks` in the Codex CLI.
+2. Trust the hooks you want to use.
+3. Add the settings below to `~/.codex/sensibility.json`. Create the file if necessary.
+4. Set the switch for each gate you want to `true`.
+
+```json
+{"bash_gate": false, "stop_gate": false}
+```
+
+- With `bash_gate` set to `true`, the Risk gate checks shell commands and their working directory. It blocks commands that meet the [Risk rules](batteries/risk.json), such as a high-risk deletion. [Codex hooks](https://learn.chatgpt.com/docs/hooks) cannot ask for permission in this event.
+- With `stop_gate` set to `true`, the Finish gate checks the final reply. If the reply promises work but leaves it undone, the gate can ask Codex to continue once.
+
+Set either switch to `false` to stop those checks. The plugin logs judgments under `~/.codex/plugins/data/agent-plugins/<id>/judgments.jsonl`. These logs omit the prompt, command and reply. A missing key or a failed judgment lets the work continue.
+
+## Claude Code quick start
+
+The remaining examples, settings and FAQ describe Claude Code. For Codex, use the [Codex instructions](#codex).
+
+You need `python3` 3.9 or later on your PATH. macOS has it after `xcode-select --install`.
 
 **1. Install the plugin.** In Claude Code:
 
@@ -24,6 +69,8 @@ export TYPESAFE_API_KEY=your-key-here
 ```
 
 **3. Restart Claude Code** so it picks up the key and the plugin.
+
+CAUTION: This example sends the diff and ticket text to TypeSafe and can incur a charge.
 
 **4. Try it.** In any git repo with uncommitted changes, paste this with your own ticket text:
 
@@ -44,8 +91,6 @@ Use the sensibility judge to save a battery called comment: keep a code comment 
 ```
 /sensibility:judge check this comment with the comment battery: # increment the retry counter
 ```
-
-You also need `python3` 3.9 or later on your PATH. macOS has it after `xcode-select --install`.
 
 ## How it works
 
@@ -273,6 +318,8 @@ On Paul Graham's [How to Do Great Work](https://paulgraham.com/greatwork.html), 
 
 ## Turn the gates on or off
 
+CAUTION: Enabled gates send your prompt and the command or reply to TypeSafe. Each judgment can incur a charge.
+
 From a terminal:
 
 ```sh
@@ -373,7 +420,7 @@ Each gate calls Jev on every event it watches, so each adds about 0.5 s there: t
 <details>
 <summary><b>What leaves my machine, and what's logged?</b></summary>
 
-For each gate judgment, your last prompt plus the command or reply being judged goes to TypeSafe's API. Each gate judgment is also appended to `judgments.jsonl` under `~/.claude/plugins/data/` (you can delete it any time). Judge skill calls aren't logged. When you run `which`, your prompt plus the name and description of every skill on your machine go to TypeSafe, and nothing is logged. If your prompt names a ticket or link, its title and description go to TypeSafe too. When you run `takeaways`, your goal plus the whole text of the file go to TypeSafe, and nothing is logged. If your prompts, commands or files must stay on your machine, turn both gates off and use neither `which` nor `takeaways`.
+For each gate judgment, your last prompt plus the command or reply being judged goes to TypeSafe's API. Each gate judgment is also appended to `judgments.jsonl` under `~/.claude/plugins/data/` (you can delete it any time). Judge skill calls aren't logged. When you run `which`, your prompt plus the name and description of every skill on your machine go to TypeSafe, and nothing is logged. If your prompt names a ticket or link, its title and description go to TypeSafe too. When you run `takeaways`, your goal plus the whole text of the file go to TypeSafe, and nothing is logged. If your data must stay on your machine, leave the gates off and keep that data out of all three skills.
 
 </details>
 

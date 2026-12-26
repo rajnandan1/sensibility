@@ -7,17 +7,56 @@ from pathlib import Path
 import battery as batteries
 import jev
 
-DATA = Path(os.environ.get("CLAUDE_PLUGIN_DATA") or Path.home() / ".claude/sensibility")
+CODEX = "--codex" in sys.argv[1:]
+if CODEX:
+    DATA = Path(os.environ.get("PLUGIN_DATA") or batteries.CODEX_HOME / "sensibility")
+else:
+    DATA = Path(os.environ.get("CLAUDE_PLUGIN_DATA") or Path.home() / ".claude/sensibility")
 TIMEOUT_S = 3.0
 
 
 def enabled(option, default):
+    if CODEX:
+        try:
+            settings = json.loads((batteries.CODEX_HOME / "sensibility.json").read_text())
+        except (OSError, ValueError):
+            return False
+        return isinstance(settings, dict) and settings.get(option.lower()) is True
     return os.environ.get(f"CLAUDE_PLUGIN_OPTION_{option}", default).lower() in ("true", "1", "on")
 
 
-def last_prompt(transcript_path):
+def codex_prompt(event):
+    # Read only user events from this turn. Role=user also carries skills and environment details.
+    prompt = ""
+    turn = event.get("turn_id")
+    current = None
+    with open(event.get("transcript_path") or "") as transcript:
+        for line in transcript:
+            try:
+                entry = json.loads(line)
+            except ValueError:
+                continue
+            if entry.get("type") != "event_msg":
+                continue
+            msg = entry["payload"]
+            if msg.get("type") == "task_started":
+                prompt = ""
+                current = msg.get("turn_id")
+                continue
+            if turn and msg.get("turn_id", current) != turn:
+                continue
+            if msg.get("type") == "user_message":
+                prompt = msg.get("message", "")
+            elif msg.get("type") == "item_completed" and msg["item"].get("type") == "UserMessage":
+                prompt = "\n".join(b["text"] for b in msg["item"]["content"] if b.get("type") == "text")
+    return prompt
+
+
+def last_prompt(event):
     try:
-        lines = Path(transcript_path).read_text().splitlines()
+        if CODEX:
+            return codex_prompt(event)
+        lines = Path(event.get("transcript_path", "")).read_text().splitlines()
     except OSError:
         return ""
     for line in reversed(lines):
@@ -54,11 +93,13 @@ def key_warning_once(session_id):
 
 
 def judge(name, state, event, skip=()):
-    found = batteries.find(name)
+    found = batteries.find(name, CODEX)
     battery = json.loads(found[1].read_text())
     started = time.monotonic()
     record = {"ts": time.time(), "session": event.get("session_id"), "event": event.get("hook_event_name"),
-              "battery": name, "state": state}
+              "battery": name}
+    if not CODEX:
+        record["state"] = state
     try:
         questions = {q: spec for q, spec in battery["questions"].items() if q not in skip}
         reply = jev.ask(state, questions, timeout=TIMEOUT_S, retries=0)

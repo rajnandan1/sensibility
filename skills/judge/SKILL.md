@@ -5,23 +5,26 @@ description: Ask Jev (TypeSafe's judgment model) for fast typed judgments during
 
 # Judge
 
-Jev answers typed questions about a **state** (text or JSON). It never generates text. One call takes ~0.5 s and costs a fraction of a cent, so use it freely.
+Jev answers typed questions about a **state** (text or JSON). It never generates text. Each judgment sends the state and questions to TypeSafe and can incur a charge. Send only material the user authorizes.
 
 ## Run it
 
-Always exactly this shape, as one Bash command and nothing else on the line:
+Use one shell command. Replace `JUDGE` in the examples with the command for the current client.
+
+- Codex: use `python3 -I -B "<absolute skill directory>/scripts/judge.py" --codex`. The skill directory contains this SKILL.md. Resolve the absolute path before running the command. Keep the project's working directory.
+- Claude Code: use `${CLAUDE_PLUGIN_ROOT}/skills/judge/scripts/judge.py` directly.
 
 ```
-${CLAUDE_PLUGIN_ROOT}/skills/judge/scripts/judge.py '<questions JSON>' --state '<text or JSON>'
-${CLAUDE_PLUGIN_ROOT}/skills/judge/scripts/judge.py '<questions JSON>' --state-file path/under/cwd.txt
-${CLAUDE_PLUGIN_ROOT}/skills/judge/scripts/judge.py <battery> --state-file ticket=path/ticket.md --git-diff main...HEAD
-${CLAUDE_PLUGIN_ROOT}/skills/judge/scripts/judge.py <battery> --state '{"ticket":"text from the chat"}' --git-diff HEAD
-${CLAUDE_PLUGIN_ROOT}/skills/judge/scripts/judge.py --list
+JUDGE '<questions JSON>' --state '<text or JSON>'
+JUDGE '<questions JSON>' --state-file path/under/cwd.txt
+JUDGE <battery> --state-file ticket=path/ticket.md --git-diff main...HEAD
+JUDGE <battery> --state '{"ticket":"text from the chat"}' --git-diff HEAD
+JUDGE --list
 ```
 
 - Wrap JSON in single quotes. To put an apostrophe inside, write `'\''`.
 - Never add `;`, `&&`, `|`, `>`, `<`, `$(...)`, backticks, `$VAR`, env prefixes, `cd`, or heredocs. Those make the command need permission.
-- `--state-file key=path` (repeatable) builds an object state `{key: file text}`. Paths must be under the working directory. For long text not already in a file, write it with the Write tool first.
+- `--state-file key=path` (repeatable) builds an object state `{key: file text}`. Paths must be under the working directory. For long text not already in a file, write it to a local file first.
 - `--git-diff <range>` runs `git diff <range>` itself and adds the output as state key `diff`. Combine it with `--state-file key=path`, or with `--state '{"ticket":"..."}'` when the other text came from the chat. Never redirect a diff to a file.
 - Do not also `cat` or Read a file you pass with `--state-file`; the script reads it so your context stays clean.
 - Budgets: about 32k tokens of state plus the longest question, 64k in total. Over budget the script refuses; filter the state to what the questions need, never truncate blindly.
@@ -73,7 +76,7 @@ Reading answers: a Noul of 0.5 means "equally likely", not "medium". `confidence
 | `commit` | `message`, `diff` | `says_what`, `says_why`, `mismatch` Nouls | act / confirm / escalate |
 | `clarity` | `text` | `actionable`, `ambiguity`, `padding` Scores, 0 to 3 | none (Taste) |
 
-`finish` and `risk` are the hooks' batteries; you can run them too. `--list` shows every battery, including user ones in `.claude/sensibility/batteries/` and `~/.claude/sensibility/batteries/`.
+`finish` and `risk` are the hooks' batteries. You can run them too. `--list` shows the available batteries for the current client without sending anything to TypeSafe.
 
 Verdicts: `act` means go ahead; `confirm` means say what looks off and carry on unless it matters; `escalate` means stop and show the user the answers before acting. A verdict is advice from thresholds, not ground truth.
 
@@ -82,5 +85,5 @@ For ranking, test coverage, and anything without a battery, write the questions 
 ## Example: rank candidates
 
 ```
-${CLAUDE_PLUGIN_ROOT}/skills/judge/scripts/judge.py '{"best":{"type":"choice","instructions":"Which design in `designs` best fits `task`?","criteria":{"a":null,"b":null,"c":null,"none":"none of them fits"}},"a":{"type":"score","instructions":"How well does `designs.a` fit `task`?","criteria":["does not solve it","solves it with serious flaws","solves it with minor flaws","solves it cleanly"]}}' --state '{"task":"...","designs":{"a":"...","b":"...","c":"..."}}'
+JUDGE '{"best":{"type":"choice","instructions":"Which design in `designs` best fits `task`?","criteria":{"a":null,"b":null,"c":null,"none":"none of them fits"}},"a":{"type":"score","instructions":"How well does `designs.a` fit `task`?","criteria":["does not solve it","solves it with serious flaws","solves it with minor flaws","solves it cleanly"]}}' --state '{"task":"...","designs":{"a":"...","b":"...","c":"..."}}'
 ```

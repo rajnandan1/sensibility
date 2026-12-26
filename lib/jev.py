@@ -14,7 +14,7 @@ RETRY_BUDGET_S = 10.0
 
 KEY_MESSAGE = (
     "TYPESAFE_API_KEY is missing or rejected. Get a key at https://console.typesafe.ai/keys, "
-    "then add `export TYPESAFE_API_KEY=...` to ~/.zshenv and restart Claude Code."
+    "then set TYPESAFE_API_KEY in your shell environment and restart Claude Code or Codex."
 )
 
 
